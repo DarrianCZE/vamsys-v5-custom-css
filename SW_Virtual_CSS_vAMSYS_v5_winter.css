@@ -1,6 +1,6 @@
 /*
 SW Virtual CSS Config for vAMSYS v5
-Version: 2.0.7 winter 2
+Version: 2.0.7 winter 6
 Author: Jan Podlipsky - jan.podlipsky@sw-virtual.eu
 
 Structure:
@@ -651,8 +651,8 @@ Structure:
 	--sw-snow: rgb(255,255,255);
 	--sw-snow-edge: rgba(90,160,220, 0.5);    /* icy blue outline, so white flakes show on white */
 	--sw-snow-fade: 0.4px;                    /* distance from the flake to its edge colour */
-	--sw-snow-speed: 2.4;                     /* the website's speed on a 144 Hz screen; 1 = on a 60 Hz screen */
-	--sw-snow-tile: 1000;                     /* pattern height in px; a higher number means fewer flakes */
+	--sw-snow-tile: 1000;                     /* pattern height in px; a higher number means fewer flakes.
+	                                             The fall keyframes and durations below use the same number written out. */
 
 	/* Flake sizes (radius) */
 	--sw-flake-1: var(--sw-snow) 0.9px, var(--sw-snow-edge) calc(0.9px + var(--sw-snow-fade)) 1.8px, transparent 2.3px;
@@ -664,15 +664,29 @@ Structure:
 	--sw-snow-edge: transparent;              /* no outline on dark, just a soft edge */
 	--sw-snow-fade: 1px;
 }
-@media (max-width: 767px) {
-	:root { --sw-snow-tile: 1700; }
+/* Phones: no snowfall. Even with smaller, fewer and GPU-friendly layers the animation made scrolling
+   choppy on iPhone (WebKit, which every iPhone browser uses). Covers phones in portrait (narrow) and
+   landscape (short + touch). :root raises specificity over the main snow rule below. */
+@media (max-width: 767px), (max-height: 500px) and (pointer: coarse) {
+	:root::before, :root::after, :root body::before, :root body::after { content: none; }
 }
 
 @media screen and (prefers-reduced-motion: no-preference) {
 	html::before, html::after, body::before, body::after {
 		content: "";
 		position: fixed;
-		inset: calc(var(--sw-snow-tile) * -1px) -50px 0;   /* one tile taller than the screen, so the loop has no visible jump */
+		/* One tile taller than the screen, so the loop has no visible jump. The height is fixed
+		   (100lvh = viewport with the mobile address bar hidden) instead of stretching to the bottom
+		   edge: on phones the address bar shows/hides while scrolling, and a height tied to it can make
+		   the browser resize and repaint all four snow layers mid-scroll. */
+		top: calc(var(--sw-snow-tile) * -1px);
+		left: -50px;
+		right: -50px;
+		height: calc(100vh + var(--sw-snow-tile) * 1px);    /* fallback for browsers without lvh */
+		height: calc(100lvh + var(--sw-snow-tile) * 1px);
+		/* Each layer only moves: keep it on its own GPU layer and isolated from page layout/paint */
+		will-change: transform, translate;
+		contain: strict;
 		z-index: 41;           /* above the vAMSYS menu (40), below notifications (50) */
 		pointer-events: none;
 		background-image:
@@ -699,20 +713,26 @@ Structure:
 			radial-gradient(circle at 93.0% 37.6%, var(--sw-flake-3)),
 			radial-gradient(circle at 95.6% 52.5%, var(--sw-flake-1));
 		background-size: 100% calc(var(--sw-snow-tile) * 1px);
-		animation:
-			sw-snow-fall calc(var(--sw-snow-tile) * 1s / var(--sw-snow-fall) / var(--sw-snow-speed)) linear infinite,
-			sw-snow-sway calc(5.2s / var(--sw-snow-speed)) cubic-bezier(0.37, 0, 0.63, 1) calc(var(--sw-snow-phase) * -5.2s / var(--sw-snow-speed)) infinite alternate;
+		animation-timing-function: linear, cubic-bezier(0.37, 0, 0.63, 1);
+		animation-iteration-count: infinite;
+		animation-direction: normal, alternate;
 	}
 
-	/* Per layer: fall speed in px/s (at speed 1), sway offset, and a shifted copy of the pattern */
-	html::before { --sw-snow-fall: 41;  --sw-snow-phase: 0; }
-	html::after  { --sw-snow-fall: 64;  --sw-snow-phase: 0.6; background-position: 33vw 270px; }
-	body::before { --sw-snow-fall: 86;  --sw-snow-phase: 1.1; background-position: 56.8vw 520px; }
-	body::after  { --sw-snow-fall: 109; --sw-snow-phase: 1.6; background-position: 80.7vw 790px; }
+	/* Per layer: fall and sway, plus a shifted copy of the pattern.
+	   All animation values are plain numbers on purpose: WebKit (Safari and every iPhone browser,
+	   Brave/Chrome included) only runs an animation on the GPU when its keyframes and timing are
+	   fixed values. With var()/calc() it may animate on the main thread every frame, which can make
+	   scrolling choppy on iPhones. Durations = tile px / fall speed / 2.4:
+	     fall speeds 41, 64, 86, 109 px/s (x 2.4), tile 1000 px; sway 5.2 s / 2.4 = 2.167 s.
+	   If you change --sw-snow-tile, change the matching keyframes and durations too. */
+	html::before { animation-name: sw-snow-fall, sw-snow-sway; animation-duration: 10.163s, 2.167s; animation-delay: 0s, 0s; }
+	html::after  { animation-name: sw-snow-fall, sw-snow-sway; animation-duration: 6.510s,  2.167s; animation-delay: 0s, -1.3s;   background-position: 33vw 270px; }
+	body::before { animation-name: sw-snow-fall, sw-snow-sway; animation-duration: 4.845s,  2.167s; animation-delay: 0s, -2.383s; background-position: 56.8vw 520px; }
+	body::after  { animation-name: sw-snow-fall, sw-snow-sway; animation-duration: 3.823s,  2.167s; animation-delay: 0s, -3.467s; background-position: 80.7vw 790px; }
 }
 
 @keyframes sw-snow-fall {
-	to { transform: translateY(calc(var(--sw-snow-tile) * 1px)); }
+	to { transform: translateY(1000px); }   /* = --sw-snow-tile */
 }
 @keyframes sw-snow-sway {
 	from { translate: -50px; }
